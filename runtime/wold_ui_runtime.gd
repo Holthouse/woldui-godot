@@ -58,6 +58,8 @@ var feedback: WoldFeedback
 
 var _voices: Array[AudioStreamPlayer] = []
 var _next_voice := 0
+# pitch jitter draws from its own stream, so a click never moves the game's random numbers
+var _jitter_rng := RandomNumberGenerator.new()
 
 
 ## The autoload, or a fallback node if there isn't one.
@@ -78,6 +80,7 @@ static func instance() -> WoldUIRuntime:
 
 func _init() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_jitter_rng.randomize()
 	var path: String = ProjectSettings.get_setting(SETTING_TOKENS, DEFAULT_TOKENS)
 	tokens = load(path) as WoldTokens
 	if tokens == null:
@@ -240,7 +243,7 @@ func play(slot: String, sounds: WoldSoundSet = null) -> void:
 	_next_voice = (_next_voice + 1) % _voices.size()
 	voice.stream = stream
 	voice.volume_db = volume + sound_volume_db
-	voice.pitch_scale = 1.0 + randf_range(-jitter, jitter)
+	voice.pitch_scale = 1.0 + _jitter_rng.randf_range(-jitter, jitter)
 	voice.play()
 
 
