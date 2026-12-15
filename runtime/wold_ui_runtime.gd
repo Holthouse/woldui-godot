@@ -18,6 +18,50 @@ enum InputMode { MOUSE, KEYBOARD, PAD, TOUCH }
 
 const SETTING_TOKENS := "woldui/tokens"
 const SETTING_BUS := "woldui/sound_bus"
+## Every UI sound plays here, WoldUI's own and the engine's theme sounds (4.8+).
+## Made at start in memory and sent into woldui/sound_bus; sound_enabled and
+## sound_volume_db are its mute and volume. Put a bus of that name in your own
+## layout to give it effects.
+const BUS := &"WoldUI"
+const _GUI_BUS := "audio/buses/gui_theme_bus"
+# Engine theme sound items (Godot 4.8+) WoldUI fills: [item, theme type, slot].
+# No BaseButton items on purpose: WoldFeedback plays the buttons, a theme sound
+# on top would play twice.
+const THEME_SOUNDS := [
+	["value_changed_sound", "Slider", "tick"],
+	["value_change_rejected_sound", "Slider", "error"],
+	["focus_sound", "Slider", "focus"],
+	["text_submitted_sound", "LineEdit", "confirm"],
+	["focus_sound", "LineEdit", "focus"],
+	["focus_sound", "TextEdit", "focus"],
+	["item_hovered_sound", "PopupMenu", "hover"],
+	["item_activated_sound", "PopupMenu", "click"],
+	["item_activated_disabled_sound", "PopupMenu", "error"],
+	["hover_sound", "TabBar", "hover"],
+	["pressed_sound", "TabBar", "click"],
+	["pressed_disabled_sound", "TabBar", "error"],
+	["focus_sound", "TabBar", "focus"],
+	["hover_sound", "TabContainer", "hover"],
+	["pressed_sound", "TabContainer", "click"],
+	["pressed_disabled_sound", "TabContainer", "error"],
+	["focus_sound", "TabContainer", "focus"],
+	["item_hovered_sound", "ItemList", "hover"],
+	["item_selected_sound", "ItemList", "click"],
+	["item_selected_disabled_sound", "ItemList", "error"],
+	["focus_sound", "ItemList", "focus"],
+	["item_hovered_sound", "Tree", "hover"],
+	["item_selected_sound", "Tree", "click"],
+	["focus_sound", "Tree", "focus"],
+]
+# only with tokens.typing_sound
+const TYPING_SOUNDS := [
+	["text_changed_sound", "LineEdit", "type"],
+	["caret_moved_sound", "LineEdit", "tick"],
+	["text_change_rejected_sound", "LineEdit", "error"],
+	["text_changed_sound", "TextEdit", "type"],
+	["caret_moved_sound", "TextEdit", "tick"],
+	["text_change_rejected_sound", "TextEdit", "error"],
+]
 const DEFAULT_TOKENS := "res://addons/woldui/tokens/default_dark.tres"
 # below this it's stick drift, not someone picking up the pad
 const PAD_DEADZONE := 0.4
@@ -34,9 +78,13 @@ var reduced_motion := false:
 var sound_enabled := true:
 	set(value):
 		sound_enabled = value
+		_sync_bus()
 		preferences_changed.emit()
 ## Added on top of the set's volume. Hook a settings slider to it.
-var sound_volume_db := 0.0
+var sound_volume_db := 0.0:
+	set(value):
+		sound_volume_db = value
+		_sync_bus()
 var input_mode: InputMode = InputMode.MOUSE
 ## The pad that was pressed last, and which glyphs it wants (WoldPrompts.Family).
 var pad_device := 0
@@ -60,6 +108,7 @@ var _voices: Array[AudioStreamPlayer] = []
 var _next_voice := 0
 # pitch jitter draws from its own stream, so a click never moves the game's random numbers
 var _jitter_rng := RandomNumberGenerator.new()
+var _making_bus := false
 
 
 ## The autoload, or a fallback node if there isn't one.
@@ -85,10 +134,14 @@ func _init() -> void:
 	tokens = load(path) as WoldTokens
 	if tokens == null:
 		tokens = load(DEFAULT_TOKENS)
-	var bus: String = ProjectSettings.get_setting(SETTING_BUS, "Master")
+	# the editor's audio isn't ours to add buses to
+	if not Engine.is_editor_hint():
+		_keep_bus()
+		AudioServer.bus_layout_changed.connect(_keep_bus)
+	var bus := String(BUS) if _has_bus() else _target_bus()
 	for i in VOICES:
 		var p := AudioStreamPlayer.new()
-		p.bus = bus if AudioServer.get_bus_index(bus) >= 0 else "Master"
+		p.bus = bus
 		_voices.append(p)
 		add_child(p)
 
@@ -99,6 +152,7 @@ func _ready() -> void:
 	get_tree().node_added.connect(_on_node_added)
 	Input.joy_connection_changed.connect(func(_d, _c): refresh_pad_family())
 	refresh_pad_family()
+	apply_theme_sounds()
 	# the main scene isn't in yet while autoloads get ready
 	start_feedback.call_deferred()
 	start_tooltips()
@@ -143,6 +197,13 @@ func _on_node_added(node: Node) -> void:
 			var n := instance_from_id(id) as Control
 			if n != null and n.is_inside_tree():
 				WoldCustomize.apply(n)).call_deferred()
+
+
+# AudioServer.set_bus_layout swaps every bus without bus_layout_changed, so a
+# game loading its layout late would drop ours unseen
+func _process(_delta: float) -> void:
+	if not Engine.is_editor_hint() and not _has_bus():
+		_keep_bus()
 
 
 func _input(event: InputEvent) -> void:
@@ -225,6 +286,23 @@ func is_touch() -> bool:
 func play(slot: String, sounds: WoldSoundSet = null) -> void:
 	if not sound_enabled:
 		return
+	var found := _resolve(slot, sounds)
+	if found.is_empty():
+		return
+	last_sound = slot
+	if not is_inside_tree():
+		return
+	var voice := _voices[_next_voice]
+	_next_voice = (_next_voice + 1) % _voices.size()
+	voice.stream = found[0]
+	# on the WoldUI bus the game's volume is the bus's
+	voice.volume_db = found[1] + (0.0 if voice.bus == BUS and _has_bus() else sound_volume_db)
+	voice.pitch_scale = 1.0 + _jitter_rng.randf_range(-found[2], found[2])
+	voice.play()
+
+
+# [stream, volume_db, pitch_jitter] for a slot, or [] for silence
+func _resolve(slot: String, sounds: WoldSoundSet = null) -> Array:
 	var bank := sounds if sounds else tokens.sounds
 	var stream: AudioStream = bank.stream(slot) if bank else null
 	var volume := bank.volume_db if bank else -6.0
@@ -235,16 +313,95 @@ func play(slot: String, sounds: WoldSoundSet = null) -> void:
 		volume = builtin.volume_db
 		jitter = builtin.pitch_jitter
 	if stream == null:
+		return []
+	return [stream, volume, jitter]
+
+
+## True on engines whose themes carry sounds (Godot 4.8+).
+static func has_theme_sounds() -> bool:
+	return ClassDB.class_has_method(&"Theme", &"set_sound")
+
+
+## Fills the engine's theme sound items (Godot 4.8+) from the tokens' sounds,
+## for what WoldFeedback doesn't play: slider steps, menu and list items, tabs,
+## text fields. In memory only, the theme file never gets them. Runs at start
+## and from apply_tokens; call it again if you swap the project theme yourself.
+## Does nothing on 4.7.
+func apply_theme_sounds(theme: Theme = null) -> void:
+	if not has_theme_sounds() or tokens == null:
 		return
-	last_sound = slot
-	if not is_inside_tree():
+	if theme == null:
+		theme = ThemeDB.get_project_theme()
+		if theme == null:
+			theme = ThemeDB.get_default_theme()
+	var made := {}
+	for item in THEME_SOUNDS + TYPING_SOUNDS:
+		var slot: String = item[2]
+		var on: bool = tokens.feedback_sounds and (tokens.typing_sound or item in THEME_SOUNDS) \
+				and (tokens.hover_sound or slot != "hover")
+		if on and not made.has(slot):
+			made[slot] = _theme_stream(slot)
+		var stream: AudioStream = made[slot] if on else null
+		if stream:
+			theme.call(&"set_sound", item[0], item[1], stream)
+		elif theme.call(&"has_sound", item[0], item[1]):
+			theme.call(&"clear_sound", item[0], item[1])
+
+
+# the slot's stream at the set's volume, with the set's pitch jitter
+func _theme_stream(slot: String) -> AudioStream:
+	var found := _resolve(slot)
+	if found.is_empty():
+		return null
+	var level := AudioStreamSynchronized.new()
+	level.stream_count = 1
+	level.set_sync_stream(0, found[0])
+	level.set_sync_stream_volume(0, found[1])
+	var jitter := AudioStreamRandomizer.new()
+	jitter.add_stream(0, level)
+	jitter.random_pitch = 1.0 + found[2]
+	jitter.resource_name = slot
+	return jitter
+
+
+func _has_bus() -> bool:
+	return AudioServer.get_bus_index(BUS) >= 0
+
+
+# where the WoldUI bus sends: woldui/sound_bus, else a gui bus the game set
+func _target_bus() -> String:
+	var bus: String = ProjectSettings.get_setting(SETTING_BUS, "Master")
+	if bus == "Master" and ProjectSettings.has_setting(_GUI_BUS):
+		var gui := String(ProjectSettings.get_setting(_GUI_BUS))
+		if gui != String(BUS):
+			bus = gui
+	return bus if AudioServer.get_bus_index(bus) >= 0 else "Master"
+
+
+# also on bus_layout_changed: a layout loaded later drops buses it doesn't have
+func _keep_bus() -> void:
+	# add_bus fires bus_layout_changed before the new bus has its name
+	if _making_bus:
 		return
-	var voice := _voices[_next_voice]
-	_next_voice = (_next_voice + 1) % _voices.size()
-	voice.stream = stream
-	voice.volume_db = volume + sound_volume_db
-	voice.pitch_scale = 1.0 + _jitter_rng.randf_range(-jitter, jitter)
-	voice.play()
+	if not _has_bus():
+		_making_bus = true
+		var target := _target_bus()
+		AudioServer.add_bus()
+		var index := AudioServer.bus_count - 1
+		AudioServer.set_bus_name(index, BUS)
+		AudioServer.set_bus_send(index, target)
+		_making_bus = false
+	if ProjectSettings.has_setting(_GUI_BUS) and String(ProjectSettings.get_setting(_GUI_BUS)) != String(BUS):
+		ProjectSettings.set_setting(_GUI_BUS, BUS)
+	_sync_bus()
+
+
+func _sync_bus() -> void:
+	var index := AudioServer.get_bus_index(BUS)
+	if index < 0 or Engine.is_editor_hint():
+		return
+	AudioServer.set_bus_mute(index, not sound_enabled)
+	AudioServer.set_bus_volume_db(index, sound_volume_db)
 
 
 ## Runtime token swap (light/dark, high contrast, faction colours...). Rebuilds
@@ -261,6 +418,7 @@ func apply_tokens(new_tokens: WoldTokens) -> void:
 	else:
 		# merge, not replace: the default theme also holds what WoldUI doesn't style
 		ThemeDB.get_default_theme().merge_with(built)
+	apply_theme_sounds()
 	tokens_changed.emit()
 	WoldCustomize.apply_tree(get_tree().root)
 

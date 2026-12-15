@@ -23,6 +23,9 @@ static func builtin() -> WoldSoundSet:
 		s.error = mix([knock(196.0, 0.09), knock(185.0, 0.11)], [0.0, 0.1], 0.4)
 		s.open = whoosh(500.0, 1800.0, 0.15, 0.22)
 		s.close = whoosh(1800.0, 500.0, 0.13, 0.2)
+		# steps and keys: a dry tap, nothing tonal to get sick of
+		s.tick = tick(3200.0, 0.014, 0.16)
+		s.type = mix([tick(1500.0, 0.02, 1.0), knock(240.0, 0.03)], [0.0, 0.0], 0.12)
 		_builtin = s
 	return _builtin
 

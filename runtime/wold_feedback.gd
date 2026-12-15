@@ -88,6 +88,8 @@ func _wire_node(node: Node) -> void:
 		return
 	if node is BaseButton:
 		_wire(node)
+	elif node is Slider and not WoldUIRuntime.has_theme_sounds():
+		_wire_slider(node)
 	if node is PopupMenu and popup_max_height > 0:
 		# a window's max_size clamps BOTH sides, so the width is left as wide as it gets
 		node.max_size = Vector2i(POPUP_UNCAPPED, popup_max_height)
@@ -125,6 +127,17 @@ func _wire(b: BaseButton) -> void:
 	b.button_down.connect(_on_down.bind(b))
 	b.pressed.connect(_on_pressed.bind(b))
 	b.gui_input.connect(_on_gui_input.bind(b))
+
+
+# Godot 4.7: keyboard / pad steps tick like 4.8's theme sound does. Drags and
+# values set from code stay quiet, same as there.
+func _wire_slider(s: Slider) -> void:
+	if s.has_meta(_WIRED):
+		return
+	s.set_meta(_WIRED, true)
+	s.value_changed.connect(func(_v: float):
+		if sound and s.has_focus() and _ui().is_focus_navigating() and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+			_ui().play("tick", sounds))
 
 
 func _ui() -> WoldUIRuntime:

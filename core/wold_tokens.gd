@@ -96,6 +96,9 @@ enum IconTint { INHERIT, ORIGINAL }
 @export var feedback_sounds := true
 ## Off for long lists, it gets noisy. Focus sounds aren't affected.
 @export var hover_sound := true
+## A tick per keystroke and caret move in text fields (Godot 4.8+). Off by
+## default, most games don't want a typewriter.
+@export var typing_sound := false
 ## Buttons, tabs and focus rings ease between states instead of snapping.
 @export var fade_states := true
 ## Menus, dropdown lists and tooltips fade in.

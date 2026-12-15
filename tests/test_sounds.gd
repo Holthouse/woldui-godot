@@ -11,7 +11,7 @@ func _run() -> void:
 	_levels(s)
 	_edges(s)
 	_pitch(s)
-	finish(9)
+	finish(10)
 
 
 func _peak(a: PackedFloat32Array) -> float:
@@ -51,10 +51,11 @@ func _levels(s: Dictionary) -> void:
 			bad.append("%s %.2f" % [slot, p])
 	check(bad.is_empty(), "every sound is audible and none clips (%s)" % [bad])
 	check(_rms(s.hover) < _rms(s.click) * 0.8 and _rms(s.focus) < _rms(s.confirm) * 0.8, "hover and focus sit under the clicks, they happen all the time")
+	check(_rms(s.tick) < _rms(s.click) * 0.8 and _rms(s.type) < _rms(s.click) * 0.8, "tick and type sit under the click too, one per step or key")
 	var long := []
 	for slot in s:
 		var secs: float = s[slot].size() / float(WoldSounds.RATE)
-		if secs > 0.35 or (slot in ["hover", "focus"] and secs > 0.08):
+		if secs > 0.35 or (slot in ["hover", "focus", "tick", "type"] and secs > 0.08):
 			long.append("%s %.3f" % [slot, secs])
 	check(long.is_empty(), "short enough to not trail behind the UI (%s)" % [long])
 

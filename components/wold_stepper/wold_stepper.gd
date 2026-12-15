@@ -111,11 +111,19 @@ func _gui_input(event: InputEvent) -> void:
 	if mb and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
 		_press_x = mb.position.x
 	if event.is_action_pressed(&"ui_left", true):
-		step_by(-1)
+		_key_step(-1)
 		accept_event()
 	elif event.is_action_pressed(&"ui_right", true):
-		step_by(1)
+		_key_step(1)
 		accept_event()
+
+
+# keys and pad: a tick per step, the error knock at an end. Clicks already get
+# the button's click.
+func _key_step(direction: int) -> void:
+	if disabled:
+		return
+	WoldUIRuntime.instance().play("tick" if step_by(direction) else "error")
 
 
 func _on_pressed() -> void:
