@@ -24,7 +24,8 @@ func _run() -> void:
 	await _saved_past_three()
 	await _pill()
 	await _side()
-	finish(48)
+	await _sizing()
+	finish(59)
 
 
 func _bar_only() -> void:
@@ -307,4 +308,68 @@ func _side() -> void:
 	check(not (again.get_child(0) as WoldTabs).vertical, "a saved SIDE layout comes back sideways")
 	host.queue_free()
 	again.queue_free()
+	t.queue_free()
+
+
+func _frames(n: int) -> void:
+	for i in n:
+		await process_frame
+
+
+func _widths(t: WoldTabs, across := true) -> Array:
+	var out := []
+	for i in t.tab_count():
+		var r := t.tab_button(i).size
+		out.append(roundf(r.x if across else r.y))
+	return out
+
+
+func _sum(a: Array) -> float:
+	return a.reduce(func(x, y): return x + y, 0.0)
+
+
+func _sizing() -> void:
+	var t: WoldTabs = load(SCENE).instantiate()
+	t.tabs = PackedStringArray(["A", "A much longer label", "B"])
+	t.custom_minimum_size.x = 700
+	stage.add_child(t)
+	await _frames(2)
+	var fit := _widths(t)
+	check(fit[1] > fit[0] * 2 and _sum(fit) < 600, "FIT: each tab its own size (%s)" % [fit])
+	t.tab_sizing = WoldTabs.TabSizing.UNIFORM
+	await _frames(2)
+	var uniform := _widths(t)
+	check(uniform[0] == uniform[1] and uniform[1] == uniform[2] and uniform[1] == fit[1], "UNIFORM: all as wide as the widest (%s)" % [uniform])
+	var big := Theme.new()
+	big.set_font_size("font_size", "TabButton", 28)
+	t.theme = big
+	await _frames(3)
+	var bigger := _widths(t)
+	check(bigger[1] > uniform[1] and bigger[0] == bigger[1], "a theme change sizes them again, still even (%s)" % [bigger])
+	t.theme = null
+	t.tab_sizing = WoldTabs.TabSizing.EXPAND
+	await _frames(2)
+	var expand := _widths(t)
+	var room := (t.get_node("%Bar") as Control).size.x
+	check(absf(expand[0] - expand[1]) <= 1.0 and absf(expand[1] - expand[2]) <= 1.0 and _sum(expand) > room - 40.0, "EXPAND: equal parts that fill the bar (%s of %d)" % [expand, room])
+	t.tab_sizing = WoldTabs.TabSizing.JUSTIFY
+	await _frames(2)
+	var justify := _widths(t)
+	check(justify[1] > justify[0] * 2 and justify[0] > fit[0] and _sum(justify) > room - 40.0, "JUSTIFY: fills the bar, bigger labels get more (%s)" % [justify])
+	ui.reduced_motion = true
+	t.current = 1
+	await _frames(2)
+	var ind := t.get_node("%Indicator") as Control
+	check(is_equal_approx(ind.size.x, t.tab_button(1).size.x) and is_equal_approx(ind.global_position.x, t.tab_button(1).global_position.x), "the underline sits under the justified tab (%s at %s, tab %s)" % [ind.size, ind.global_position, t.tab_button(1).get_global_rect()])
+	ui.reduced_motion = false
+	t.stretch = true
+	check(t.tab_sizing == WoldTabs.TabSizing.EXPAND, "stretch = true is EXPAND, so older scenes keep their look")
+	t.stretch = false
+	check(t.tab_sizing == WoldTabs.TabSizing.FIT and not t.stretch, "and false is FIT")
+	t.layout = WoldTabs.Layout.SIDE
+	t.tab_sizing = WoldTabs.TabSizing.UNIFORM
+	t.tabs = PackedStringArray(["One", "Two lines\nhere", "Three"])
+	await _frames(2)
+	var tall := _widths(t, false)
+	check(tall[0] == tall[1] and tall[1] == tall[2] and tall[0] > 0.0, "down the side UNIFORM evens the heights (%s)" % [tall])
 	t.queue_free()

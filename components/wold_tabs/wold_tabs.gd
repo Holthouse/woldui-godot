@@ -16,6 +16,12 @@ signal tab_changed(index: int)
 
 enum Look { LINE, PILL }
 enum Layout { TOP, SIDE }
+## Like TabBar's tab_sizing in Godot 4.8, here on any version. Along the bar:
+## FIT = each as big as its label, UNIFORM = all as big as the biggest,
+## JUSTIFY = fill the bar, each growing in proportion to its label,
+## EXPAND = fill the bar in equal parts (bigger labels keep their size when
+## there isn't room for that).
+enum TabSizing { FIT, UNIFORM, JUSTIFY, EXPAND }
 
 @export var current := 0:
 	set(v):
@@ -33,10 +39,18 @@ enum Layout { TOP, SIDE }
 	set(v):
 		tabs = v
 		_rebuild()
-@export var stretch := false:
+## How the tabs share the bar. Down the SIDE it's their heights; widths
+## always fill the bar there.
+@export var tab_sizing: TabSizing = TabSizing.FIT:
 	set(v):
-		stretch = v
+		tab_sizing = v
 		_rebuild()
+## Older name for tab_sizing = EXPAND. Kept so saved scenes still load.
+var stretch: bool:
+	get:
+		return tab_sizing == TabSizing.EXPAND
+	set(v):
+		tab_sizing = TabSizing.EXPAND if v else TabSizing.FIT
 @export var look: Look = Look.LINE:
 	set(v):
 		look = v
@@ -227,10 +241,6 @@ func _rebuild() -> void:
 		b.focus_mode = Control.FOCUS_ALL
 		if labels[i].icon != "":
 			b.icon = tokens.icon(labels[i].icon)
-		if stretch and layout == Layout.TOP:
-			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		elif stretch:
-			b.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		if labels[i].badge > 0:
 			var badge: WoldBadge = load("res://addons/woldui/components/wold_badge/wold_badge.tscn").instantiate()
 			badge.count = labels[i].badge
@@ -242,6 +252,7 @@ func _rebuild() -> void:
 		var index := i
 		b.pressed.connect(func(): self.current = index)
 		bar.add_child(b)
+	_size_tabs()
 	_building = false
 	current = clampi(current, 0, maxi(labels.size() - 1, 0))
 	_apply(false)
@@ -366,6 +377,36 @@ func _draw() -> void:
 	draw_style_box(get_theme_stylebox(&"panel", &"TabsPillTrack"), Rect2(pad.global_position - global_position, pad.size))
 	if _pill.is_placed():
 		draw_style_box(get_theme_stylebox(&"panel", &"TabsPill"), _pill.rect())
+
+
+# the label sizes only change with the text, icons and theme, never with the
+# bar, so nothing here feeds back into the layout
+func _size_tabs() -> void:
+	var across := layout == Layout.TOP
+	var buttons := (%Bar as Control).get_children().filter(func(c): return c is Button)
+	var biggest := 0.0
+	for b: Button in buttons:
+		# get_minimum_size leaves custom_minimum_size out
+		var natural := b.get_minimum_size()
+		biggest = maxf(biggest, natural.x if across else natural.y)
+	for b: Button in buttons:
+		var natural := b.get_minimum_size()
+		var fill := tab_sizing == TabSizing.JUSTIFY or tab_sizing == TabSizing.EXPAND
+		var flags := Control.SIZE_EXPAND_FILL if fill else Control.SIZE_FILL
+		if across:
+			b.size_flags_horizontal = flags
+		else:
+			b.size_flags_vertical = flags
+		# a box shares its room by stretch ratio, never below a child's minimum
+		b.size_flags_stretch_ratio = maxf(natural.x if across else natural.y, 1.0) if tab_sizing == TabSizing.JUSTIFY else 1.0
+		if tab_sizing == TabSizing.UNIFORM:
+			b.custom_minimum_size = Vector2(biggest, 0) if across else Vector2(0, biggest)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_THEME_CHANGED and is_node_ready() and tab_sizing == TabSizing.UNIFORM:
+		# the buttons get theirs after us
+		_size_tabs.call_deferred()
 
 
 func _validate_property(property: Dictionary) -> void:

@@ -1240,12 +1240,19 @@ func _wold_tabs() -> void:
 	panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	panel.add_child(load("res://addons/woldui/gallery/examples/tabs_example.tscn").instantiate())
 	s.add_child(panel)
-	var bar: WoldTabs = load("res://addons/woldui/components/wold_tabs/wold_tabs.tscn").instantiate()
-	bar.tabs = PackedStringArray(["Small", "Medium", "Large"])
-	bar.stretch = true
-	bar.custom_minimum_size.x = 420
-	bar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	s.add_child(bar)
+	# the four tab_sizing modes on one set of labels
+	for mode in WoldTabs.TabSizing.values():
+		var line := _row(&"RowMd")
+		var name_label := _label(WoldTabs.TabSizing.keys()[mode].capitalize(), &"Caption")
+		name_label.custom_minimum_size.x = 72
+		line.add_child(name_label)
+		var bar: WoldTabs = load("res://addons/woldui/components/wold_tabs/wold_tabs.tscn").instantiate()
+		bar.tabs = PackedStringArray(["Map", "Diplomacy and trade", "Log"])
+		bar.tab_sizing = mode
+		bar.custom_minimum_size.x = 460
+		bar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		line.add_child(bar)
+		s.add_child(line)
 	var pill: WoldTabs = load("res://addons/woldui/components/wold_tabs/wold_tabs.tscn").instantiate()
 	pill.look = WoldTabs.Look.PILL
 	pill.tabs = PackedStringArray(["Members", "Roles", "Audit log"])
