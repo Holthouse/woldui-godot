@@ -1,12 +1,14 @@
 # WoldUI for Godot
 
-A design system for Godot 4.7 games, driven by one tokens file. You pick a handful of colours, fonts and sizes, and every Control in the game restyles from them. Motion, sound and icons come with the components, and anything you can tweak, you can tweak in the editor.
+A design system for Godot 4.7+ games, driven by one tokens file. You pick a handful of colours, fonts and sizes, and every Control in the game restyles from them. Motion, sound and icons come with the components, and anything you can tweak, you can tweak in the editor.
 
-It's the Godot port of my web UI kit of the same name. Current version: 1.2.0.
+It's the Godot port of my web UI kit of the same name. Current version: 1.3.0.
 
 ## Install
 
 You need Godot 4.7 or later. The addon has to end up at `addons/woldui/`.
+
+On Godot 4.8 a few things use what the engine added, and on 4.7 they quietly stay as they were: sliders, menus, lists, tabs and text fields get UI sounds through the theme, wrapping labels can be fitted to their box (`WoldFitText`), the icon search forgives typos, and tooltips use the phone's own long press. If you're starting a project on 4.8, keep its default "Balloon" focus strategy (`gui/common/auto_focus_strategy`); pad and keyboard navigation between WoldUI components is tested with both.
 
 Easiest is to grab a release zip (`woldui-<version>.zip`) and unzip it into your project folder; it already contains the `addons/woldui/` path. If you'd rather be able to pull updates, add it as a submodule:
 
@@ -114,7 +116,7 @@ func _play(button: Control, at: Vector2, layer: Control) -> void:
 
 `gallery/examples/spark_press.gd` throws a ring of sparks; `spark_button.tscn` uses it. Effects are skipped under reduced motion.
 
-Long labels in a grid or a fixed-width column: `fit_text = true` shrinks the text to the width the button gets, down to `fit_min_scale` of the theme size, and past that truncates it and puts the full text in the tooltip. For any other Button or Label, add a `WoldFitText` node as its child. The text no longer sets the control's minimum width, so use it where the layout decides the width, not in a container that sizes to its children.
+Long labels in a grid or a fixed-width column: `fit_text = true` shrinks the text to the width the button gets, down to `fit_min_scale` of the theme size, and past that truncates it and puts the full text in the tooltip. For any other Button or Label, add a `WoldFitText` node as its child. The text no longer sets the control's minimum width, so use it where the layout decides the width, not in a container that sizes to its children. On Godot 4.8 it also takes a Label that wraps: the engine's `resize_font_to_fit` shrinks the text until the lines fit the label's box, with the same floor and tooltip. On 4.7 a wrapping label is left alone.
 
 ### WoldStat
 
@@ -467,7 +469,7 @@ tabs.current = 1
 tabs.tab_changed.connect(func(i): print("tab ", i))
 ```
 
-Add your pages as children of the WoldTabs node, like a TabContainer; each page's name is its tab label. Page metadata `wold_title`, `wold_icon` and `wold_badge` change the label, add an icon or add a count. With no pages and `tabs` set, it's just a tab bar. `stretch` spreads the tabs over the width, and LB/RB switch tabs on a pad with no InputMap setup (`pad_shoulders`). While the player is on a pad, LB and RB glyphs sit at the two ends of the bar, dimmed at an end with nowhere to go (`show_shoulder_prompts`). Inside the bar they make it wider on a pad than with a mouse; `shoulder_prompts_outside` hangs them just beyond its ends instead, so leave a margin for them. See `gallery/examples/tabs_example.tscn`.
+Add your pages as children of the WoldTabs node, like a TabContainer; each page's name is its tab label. Page metadata `wold_title`, `wold_icon` and `wold_badge` change the label, add an icon or add a count. With no pages and `tabs` set, it's just a tab bar. `tab_sizing` is how the tabs share the bar, the same four ways Godot 4.8's TabBar has (and here on 4.7 too): `FIT` makes each tab as wide as its label, `UNIFORM` makes all of them as wide as the widest, `JUSTIFY` fills the bar with each tab growing in proportion to its label, and `EXPAND` fills it in equal parts. Down the side it's the heights. The old `stretch = true` still works and means `EXPAND`. LB/RB switch tabs on a pad with no InputMap setup (`pad_shoulders`). While the player is on a pad, LB and RB glyphs sit at the two ends of the bar, dimmed at an end with nowhere to go (`show_shoulder_prompts`). Inside the bar they make it wider on a pad than with a mouse; `shoulder_prompts_outside` hangs them just beyond its ends instead, so leave a margin for them. See `gallery/examples/tabs_example.tscn`.
 
 ```gdscript
 tabs.look = WoldTabs.Look.PILL        # LINE (default) or PILL
@@ -568,13 +570,17 @@ The same node smooths out the theme itself. Godot swaps a control's look the mom
 
 For something you draw yourself, `WoldMotion.blend(prev_tween, node, from, to, func(v): ...)` eases a 0..1 amount (a hover glow, a selected tint) on its own tween, so it doesn't cancel a press dip on the same node.
 
-There are eight sound slots (hover, click, confirm, back, error, open, close, focus), set through a `WoldSoundSet` on the tokens. Empty slots fall back to built-in synthesised sounds while `use_builtin_sounds` is on: soft mallet notes (confirm goes up, back comes down), a wooden tick for clicks, a low double knock for errors and quiet whooshes for open and close. They're made on first use, so there are no audio files, and `WoldSounds.mallet()`, `tick()`, `knock()`, `whoosh()` and `mix()` are there if you want to make your own the same way.
+There are ten sound slots (hover, click, confirm, back, error, open, close, focus, tick, type), set through a `WoldSoundSet` on the tokens. `tick` is for slider and stepper steps, `type` for keystrokes. Empty slots fall back to built-in synthesised sounds while `use_builtin_sounds` is on: soft mallet notes (confirm goes up, back comes down), a wooden tick for clicks, a low double knock for errors and quiet whooshes for open and close. They're made on first use, so there are no audio files, and `WoldSounds.mallet()`, `tick()`, `knock()`, `whoosh()` and `mix()` are there if you want to make your own the same way.
+
+Godot 4.8 themes can carry sounds of their own, and the engine plays them for its controls. WoldUI fills those from the same slots for what WoldFeedback doesn't cover: slider steps (key and pad, not drags), menu and list items, TabBar and TabContainer tabs, submitting a text field, and the focus sound on all of them. They're put into the running game's theme by the `WoldUI` autoload, never into the theme file, and `apply_tokens` refreshes them. Buttons are left to WoldFeedback, so nothing plays twice. Keystroke and caret sounds are off unless you set the `typing_sound` token. On 4.7, WoldFeedback ticks slider key steps itself, and a WoldStepper ticks on 4.7 and 4.8 alike.
+
+Every UI sound goes through a `WoldUI` audio bus that the autoload makes at start (in memory, your bus layout file isn't touched) and sends into the `woldui/sound_bus` project setting, Master if it's unset. `sound_enabled` mutes that bus and `sound_volume_db` is its volume, so a settings menu reaches the engine's theme sounds too. Add a bus called `WoldUI` to your own layout if you want effects on it.
 
 Enabling the plugin adds a `WoldUI` autoload. It holds the player preferences (`reduced_motion`, `sound_enabled`, `sound_volume_db`) and tracks the input device in `input_mode` (MOUSE, KEYBOARD, PAD or TOUCH), with `input_mode_changed` when it switches. Focus sounds only play on keyboard and pad.
 
 Two things for pad support. Godot's `ui_accept` and `ui_cancel` come with keys only, so call `WoldUIRuntime.add_pad_ui_bindings()` once to put A and B on them. And with `swallow_mode_switch` on, the press that moves between the pad and the keyboard/mouse only switches devices: it's eaten before the GUI sees it, so picking up the pad never also presses whatever has focus. The very first press is let through (that's the player choosing a device, like a "press any button" screen), and a mouse that only moves doesn't take over from the pad.
 
-On touch (`WoldUI.is_touch()`) the components behave for fingers: buttons don't lift or play a hover sound on a tap, tooltips show on a long-press and hide on the next touch, hover cards open on a tap, page dots take a fingertip-sized tap, and a stepper steps towards whichever side of its value you tap. Button prompts hide when `hide_on_mouse` is on, as they do for the mouse. If you don't have the autoload, `WoldUIRuntime.instance()` makes one when first needed.
+On touch (`WoldUI.is_touch()`) the components behave for fingers: buttons don't lift or play a hover sound on a tap, tooltips show on a long-press (on 4.8 the phone's own, on Android and iOS) and hide on the next touch, hover cards open on a tap, page dots take a fingertip-sized tap, and a stepper steps towards whichever side of its value you tap. Button prompts hide when `hide_on_mouse` is on, as they do for the mouse. If you don't have the autoload, `WoldUIRuntime.instance()` makes one when first needed.
 
 The dock's "Motion & sound" tab plays every preset and sound right in the editor.
 
@@ -588,7 +594,7 @@ button.icon = tokens.icon("coins", "Lg")   # a size step
 WoldIcons.texture("coins", 32, 1.5)        # explicit px and stroke
 ```
 
-Browse them in the dock's Icons tab or in the gallery; clicking one copies its name. `icon_stroke` in the tokens sets the line weight for the whole game. An unknown name is an error, not a blank icon.
+Browse them in the dock's Icons tab or in the gallery; clicking one copies its name. `WoldIcons.search("arrow right")` finds names that have every word; on Godot 4.8 it goes through the engine's `FuzzySearch`, which puts the best match first and forgives a typo. `icon_stroke` in the tokens sets the line weight for the whole game. An unknown name is an error, not a blank icon.
 
 To add your own, make a `WoldIconSet`, add name -> texture entries, and set it as the tokens' `icon_set`. New names get added to the library, and a name that matches a Lucide icon replaces it. Import SVGs as DPITexture so they stay sharp. White artwork tints like the built-in ones; for full-colour art set `icon_tint` to `ORIGINAL`. Before there's art, `aliases` lets you name icons by meaning and point them at a Lucide stand-in (`"food" -> "wheat"`); art added under the same name later takes over.
 
@@ -616,6 +622,14 @@ powershell -ExecutionPolicy Bypass -File tools/run_tests.ps1 -Only test_theme
 ```
 
 Set `GODOT_EXE` or have `godot` on your PATH. The tests run in a dev project at `%LOCALAPPDATA%\woldui-godot-dev`, whose `addons/woldui` is a junction to this repo, so nothing gets copied. `tools/dev_project.ps1 -Open` opens that project in the editor with the gallery as the main scene.
+
+To test another engine version, give it a dev project of its own with `-Dev` (both scripts take it), since opening a project in a newer Godot upgrades it:
+
+```bash
+GODOT_EXE=<path to Godot 4.8> powershell -ExecutionPolicy Bypass -File tools/run_tests.ps1 -Dev woldui-godot-dev-48
+```
+
+The 4.8-only checks only run there, so a suite's check count differs between the two.
 
 To rebuild a game's theme without the editor (CI, or when the editor is closed):
 
