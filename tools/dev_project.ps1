@@ -3,11 +3,14 @@
 #
 #   powershell -ExecutionPolicy Bypass -File tools\dev_project.ps1          # prints the path
 #   powershell -ExecutionPolicy Bypass -File tools\dev_project.ps1 -Open    # also opens the editor
-param([switch]$Open)
+#
+# -Name picks another folder, so a second engine version gets a project of its
+# own (opening one in a newer Godot upgrades it): -Name woldui-godot-dev-48
+param([switch]$Open, [string]$Name = 'woldui-godot-dev')
 $ErrorActionPreference = 'Stop'
 
 $repo = Split-Path -Parent $PSScriptRoot
-$dev = Join-Path $env:LOCALAPPDATA 'woldui-godot-dev'
+$dev = Join-Path $env:LOCALAPPDATA $Name
 $godot = if ($env:GODOT_EXE) { $env:GODOT_EXE } else { 'godot' }
 
 New-Item -ItemType Directory -Force (Join-Path $dev 'addons') | Out-Null
