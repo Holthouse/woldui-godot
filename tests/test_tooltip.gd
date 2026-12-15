@@ -23,7 +23,7 @@ func _run() -> void:
 	await _one_at_a_time_and_cleanup()
 	await _hook()
 	await _touch()
-	finish(30)
+	finish(32 if &"long_press" in InputEventScreenTouch.new() else 30)
 
 
 func _target(pos := Vector2(400, 300)) -> Button:
@@ -213,5 +213,20 @@ func _touch() -> void:
 	await _touch_at(Vector2(5, 5), true)
 	await _touch_at(Vector2(5, 5), false)
 	check(not tip.is_showing(), "and the next touch anywhere puts it away")
+	if &"long_press" in InputEventScreenTouch.new():
+		await _touch_at(at, true)
+		var lp := InputEventScreenTouch.new()
+		lp.position = at
+		lp.pressed = true
+		lp.set(&"long_press", true)
+		get_root().push_input(lp)
+		await process_frame
+		check(tip.is_showing(), "4.8: the system's long press shows it without waiting")
+		get_root().push_input(lp.duplicate())
+		await process_frame
+		check(tip.is_showing(), "and another long press event while it's up doesn't put it away")
+		await _touch_at(at, false)
+		await _touch_at(Vector2(5, 5), true)
+		await _touch_at(Vector2(5, 5), false)
 	rt.note_input(InputEventMouseButton.new())
 	b.queue_free()

@@ -39,6 +39,13 @@ static func names() -> PackedStringArray:
 static func search(query: String, limit := 200) -> PackedStringArray:
 	var words := query.to_lower().strip_edges().split(" ", false)
 	var out := PackedStringArray()
+	# Godot 4.8 ranks the matches (the exact name first) and forgives typos
+	if not words.is_empty() and ClassDB.class_exists(&"FuzzySearch"):
+		var fuzzy: Object = ClassDB.instantiate(&"FuzzySearch")
+		fuzzy.set(&"max_results", limit)
+		for m: Object in fuzzy.call(&"search_all", " ".join(words), names()):
+			out.append(m.get(&"target"))
+		return out
 	for n in names():
 		var ok := true
 		for w in words:

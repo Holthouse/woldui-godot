@@ -153,7 +153,14 @@ func _input(event: InputEvent) -> void:
 	if target == null or Engine.is_editor_hint():
 		return
 	var touch := event as InputEventScreenTouch
-	if touch and touch.pressed:
+	# 4.8 on Android / iOS sends the system's own long press as a second press
+	# event; that one shows the tip straight away instead of starting over
+	if touch and touch.pressed and touch.get(&"long_press"):
+		if target.is_visible_in_tree() and target.get_global_rect().has_point(touch.position):
+			show_tip()
+		_press_at = Vector2.INF
+		_press_timer = null
+	elif touch and touch.pressed:
 		if is_showing():
 			hide_tip()
 		elif target.is_visible_in_tree() and target.get_global_rect().has_point(touch.position):

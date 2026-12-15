@@ -9,7 +9,7 @@ func _run() -> void:
 	_icon_sets()
 	_aliases()
 	_tokens_icon()
-	finish(27)
+	finish(30 if ClassDB.class_exists(&"FuzzySearch") else 27)
 
 
 func _library() -> void:
@@ -21,6 +21,11 @@ func _library() -> void:
 	check(found.has("shield-check"), "search matches every word (shield check -> shield-check)")
 	check(WoldIcons.search("e", 5).size() == 5, "search honours its limit")
 	check(FileAccess.file_exists("res://addons/woldui/icons/LICENSE-lucide.txt"), "Lucide's ISC licence ships with the icons")
+	if ClassDB.class_exists(&"FuzzySearch"):
+		check(WoldIcons.search("arow rght").has("arrow-right"), "4.8: a typo still finds it (arow rght -> arrow-right)")
+		check(WoldIcons.search("cog")[0] == "cog", "and the exact name comes first, not the first in the list (%s)" % [WoldIcons.search("cog").slice(0, 3)])
+		var every := Array(WoldIcons.names()).filter(func(n): return n.contains("shield") and n.contains("check"))
+		check(every.all(func(n): return found.has(n)), "it still finds everything that has every word")
 
 
 ## draw every icon once. a bad conversion (attr, unescaped quote) shows up empty or unparseable
