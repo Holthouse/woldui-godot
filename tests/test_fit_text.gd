@@ -14,7 +14,8 @@ func _run() -> void:
 	await _wold_button()
 	await _tooltip()
 	await _off()
-	finish(20)
+	await _wrapped()
+	finish(27 if &"resize_font_to_fit" in Label.new() else 22)
 
 
 func _fixed_label(text: String, width: float) -> Label:
@@ -124,4 +125,42 @@ func _off() -> void:
 	fit.enabled = true
 	await _settle()
 	check(l.has_theme_font_size_override("font_size"), "...and turning it back on fits again")
+	l.queue_free()
+
+
+# wrapping labels: the engine fits them to their box on 4.8, 4.7 leaves them be
+func _wrapped() -> void:
+	var l := Label.new()
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.text = "A few words that need two lines"
+	l.position = Vector2(0, 200)
+	l.size = Vector2(160, 120)
+	stage.add_child(l)
+	var fit := WoldFitText.new()
+	l.add_child(fit)
+	await _settle()
+	var base := l.get_theme_font_size("font_size")
+	if not &"resize_font_to_fit" in l:
+		check(not l.has_theme_font_size_override("font_size") and fit.current_size() == base, "4.7: a wrapping label keeps its size")
+		check(l.text_overrun_behavior == TextServer.OVERRUN_NO_TRIMMING, "...and its overrun")
+		l.queue_free()
+		return
+	check(l.get(&"resize_font_to_fit") and l.get(&"maximum_font_size") == base, "a wrapping label is handed to the engine, capped at the theme size")
+	check(fit.current_size() == base, "text with room keeps the theme size (%d)" % fit.current_size())
+	l.text = "A paragraph with plenty more words in it than a box this small holds at the size the theme asks for"
+	await _settle()
+	var shrunk := fit.current_size()
+	check(shrunk < base and shrunk >= ceili(base * fit.min_scale), "a longer one shrinks, down to the floor (%d from %d)" % [shrunk, base])
+	l.size = Vector2(60, 40)
+	l.text = "Far too many words for a box this small, even at the smallest size the floor allows it"
+	await _settle()
+	check(l.tooltip_text == l.text, "past the floor the full text goes in the tooltip")
+	check(fit.current_size() == ceili(base * fit.min_scale), "...and it stops at the floor, not the engine's own minimum (%d)" % fit.current_size())
+	l.size = Vector2(400, 300)
+	l.text = "Short"
+	await _settle()
+	check(l.tooltip_text == "" and fit.current_size() == base, "room again: full size, tooltip gone")
+	fit.enabled = false
+	await _settle()
+	check(not l.get(&"resize_font_to_fit"), "enabled = false turns the engine fit back off")
 	l.queue_free()

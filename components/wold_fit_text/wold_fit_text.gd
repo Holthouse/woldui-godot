@@ -3,6 +3,8 @@ extends Node
 ## Shrinks the text of the Button or Label it sits under until it fits the width
 ## the layout gave it. Past min_scale it truncates with an ellipsis and puts the
 ## full text in the tooltip.
+## A Label that wraps (autowrap_mode) is fitted to its box instead, by the
+## engine's resize_font_to_fit; that needs Godot 4.8, on 4.7 it's left alone.
 ## Only for controls whose width comes from the layout (a grid cell, a fixed
 ## column, an expanding row). The text stops setting the control's minimum width,
 ## so in a container that sizes to its children the control would collapse.
@@ -29,6 +31,8 @@ var _was_clipping := false
 var _was_overrun := TextServer.OVERRUN_NO_TRIMMING
 var _tooltip_set := false
 var _hooked := false
+# we turned the label's resize_font_to_fit on (4.8)
+var _engine_fit := false
 var _busy := false
 var _queued := false
 
@@ -69,6 +73,8 @@ func refit() -> void:
 func current_size() -> int:
 	if _target == null:
 		return 0
+	if _engine_fit:
+		return _target.call(&"get_rendered_font_size")
 	return _target.get_theme_font_size("font_size")
 
 
@@ -100,7 +106,10 @@ func _fit() -> void:
 	_busy = true
 	if not enabled:
 		_restore()
-	elif not (_target is Label and (_target as Label).autowrap_mode != TextServer.AUTOWRAP_OFF):
+	elif _target is Label and (_target as Label).autowrap_mode != TextServer.AUTOWRAP_OFF:
+		if &"resize_font_to_fit" in _target:
+			_fit_wrapped(_target as Label)
+	else:
 		_prepare()
 		var avail := _available_width()
 		if avail > 0.0:
@@ -120,6 +129,22 @@ func _prepare() -> void:
 		if _target.has_theme_font_size_override("font_size"):
 			_target.remove_theme_font_size_override("font_size")
 		_base = _target.get_theme_font_size("font_size")
+
+
+# 4.8: the engine searches the size for a box of lines; we keep the floor, the
+# ellipsis and the tooltip. Only writes what changed, a set redraws.
+func _fit_wrapped(l: Label) -> void:
+	if _base == 0 or _base_variation != l.theme_type_variation:
+		_base_variation = l.theme_type_variation
+		_base = l.get_theme_font_size("font_size")
+	var lo := maxi(1, ceili(_base * min_scale))
+	var want := {&"minimum_font_size": lo, &"maximum_font_size": _base, &"resize_font_to_fit": true,
+			&"text_overrun_behavior": TextServer.OVERRUN_TRIM_ELLIPSIS}
+	for key in want:
+		if l.get(key) != want[key]:
+			l.set(key, want[key])
+	_engine_fit = true
+	_set_tooltip(l.call(&"get_rendered_font_size") <= lo and l.get_visible_line_count() < l.get_line_count())
 
 
 func _available_width() -> float:
@@ -165,6 +190,9 @@ func _set_tooltip(truncated: bool) -> void:
 
 
 func _restore() -> void:
+	if _engine_fit:
+		_target.set(&"resize_font_to_fit", false)
+		_engine_fit = false
 	if _target.has_theme_font_size_override("font_size"):
 		_target.remove_theme_font_size_override("font_size")
 	if _target is Button:
