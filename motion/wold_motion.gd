@@ -72,6 +72,8 @@ static func appear(node: Control, p: WoldMotionPreset = null, extra_delay := 0.0
 	node.offset_transform_position = p.from_offset
 	node.offset_transform_scale = p.from_scale
 	var tw := _tween(node, p, t)
+	# anything started on the node before this is done (a hover, a press) lands it first
+	tw.set_meta(_LAND, true)
 	var d := p.seconds(t)
 	var delay := p.delay + extra_delay
 	tw.tween_property(node, "modulate:a", 1.0, d).set_delay(delay)
@@ -309,6 +311,10 @@ static func _rest(node: Control) -> void:
 	node.offset_transform_rotation = 0.0
 
 
+const _LAND := &"wold_land"
+## Longer than any entrance plus its delay, so one step finishes it
+const _LAND_STEP := 3600.0
+
 # one tween per node, a new one kills the old so they don't fight
 static func _tween(node: Node, p: WoldMotionPreset, t: WoldTokens, parallel := true) -> Tween:
 	_kill(node)
@@ -325,6 +331,9 @@ static func _kill(node: Node) -> void:
 	if node.has_meta(_META):
 		var old: Tween = node.get_meta(_META)
 		if old and old.is_valid():
+			# an entrance cut short would leave the node half faded in, or not in at all
+			if old.get_meta(_LAND, false):
+				old.custom_step(_LAND_STEP)
 			old.kill()
 		node.remove_meta(_META)
 

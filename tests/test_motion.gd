@@ -27,7 +27,7 @@ func _run() -> void:
 	await _touch_feedback()
 	ui.reduced_motion = false
 	ui.sound_enabled = true
-	finish(77)
+	finish(79)
 
 
 func _card() -> PanelContainer:
@@ -58,6 +58,22 @@ func _appear_and_disappear() -> void:
 	check(c.offset_transform_enabled and c.offset_transform_visual_only, "motion uses the visual-only offset transform")
 	await tw.finished
 	check(is_equal_approx(c.modulate.a, 1.0) and c.offset_transform_position == Vector2.ZERO and c.offset_transform_scale == Vector2.ONE, "appear ends at rest")
+	# a hover that comes while it is still coming in (the pointer was already there) lets it land
+	var late := _card()
+	late.visible = false
+	var slide := WoldMotionPreset.new()
+	slide.from_alpha = 0.0
+	slide.from_offset = Vector2(0, 24)
+	WoldMotion.appear(late, slide, 0.2)
+	check(late.modulate.a == 0.0 and late.offset_transform_position.y == 24.0, "premise: an entrance with a delay starts out of sight")
+	var keep := ui.tokens
+	ui.tokens = keep.derive({"hover_scale": 1.1})
+	var lift := WoldMotion.hover(late, true)
+	check(is_equal_approx(late.modulate.a, 1.0) and late.offset_transform_position == Vector2.ZERO,
+			"a hover during an entrance lands it rather than leaving it half in (alpha %.2f)" % late.modulate.a)
+	await lift.finished
+	ui.tokens = keep
+	late.queue_free()
 
 	var out := WoldMotion.disappear(c)
 	await out.finished
